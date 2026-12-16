@@ -9,6 +9,7 @@ export async function POST(request: Request) {
   const kegiatan = formData.get("kegiatan") as string;
   const catatan = formData.get("catatan") as string;
   const status = formData.get("status") as string;
+  const removeImage = formData.get("remove_image") === "true";
   const imageFile = formData.get("image") as File | null;
 
   const supabase = await createClient();
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     kegiatan: string;
     catatan: string;
     status: string;
-    image_url?: string;
+    image_url?: string | null;
   } = {
     user_id: user.id,
     tanggal,
@@ -57,9 +58,30 @@ export async function POST(request: Request) {
     catatan,
     status,
   };
-  if (imageUrl) journalData.image_url = imageUrl;
+  if (imageUrl) {
+    journalData.image_url = imageUrl;
+  } else if (id && removeImage) {
+    journalData.image_url = null;
+  }
 
   if (id) {
+    if (removeImage || imageUrl) {
+      const { data: existingJournal } = await supabase
+        .from("journals")
+        .select("image_url")
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .single();
+
+      const oldUrl = existingJournal?.image_url as string | null | undefined;
+      if (oldUrl && oldUrl.includes("/journal-images/")) {
+        const oldPath = oldUrl.split("/journal-images/")[1]?.split("?")[0];
+        if (oldPath) {
+          await supabase.storage.from("journal-images").remove([decodeURIComponent(oldPath)]);
+        }
+      }
+    }
+
     const { error: updateError } = await supabase
       .from("journals")
       .update(journalData)

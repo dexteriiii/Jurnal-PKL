@@ -27,6 +27,7 @@ export default function DashboardClient({
   const [kegiatan, setKegiatan] = useState("");
   const [catatan, setCatatan] = useState("");
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -48,6 +49,7 @@ export default function DashboardClient({
     setKegiatan(j.kegiatan);
     setCatatan(j.catatan || "");
     setCurrentImageUrl(j.image_url);
+    setRemoveImage(false);
     clearSelectedFile();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -59,6 +61,7 @@ export default function DashboardClient({
     setKegiatan("");
     setCatatan("");
     setCurrentImageUrl(null);
+    setRemoveImage(false);
     clearSelectedFile();
   };
 
@@ -99,6 +102,7 @@ export default function DashboardClient({
 
           <form action="/api/journals" method="POST" encType="multipart/form-data" className="space-y-4">
             {editingId && <input type="hidden" name="id" value={editingId} />}
+            {editingId && <input type="hidden" name="remove_image" value={removeImage ? "true" : "false"} />}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -128,37 +132,59 @@ export default function DashboardClient({
 
             {editingId && (
               currentImageUrl ? (
-                <div className="mb-3 flex flex-wrap items-center gap-3 bg-black/30 p-3 rounded-xl border border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewModalUrl(currentImageUrl)}
-                    className="cursor-pointer group"
-                    title="Klik untuk memperbesar gambar"
-                  >
-                    <img src={currentImageUrl} alt="Lampiran saat ini" className="h-20 w-20 object-cover rounded-xl border border-white/20 group-hover:opacity-90 transition-opacity shadow-md" />
-                  </button>
-                  <div className="flex-1 min-w-[160px]">
-                    <p className="text-xs text-indigo-300 font-medium">Foto yang tersimpan saat ini</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Pilih file baru di bawah jika ingin mengganti.</p>
+                removeImage ? (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3 bg-rose-500/10 p-3 rounded-xl border border-rose-500/30">
+                    <p className="text-xs text-rose-300 font-medium">
+                      🗑️ Gambar tersimpan akan dihapus saat kamu klik Perbarui Jurnal PKL.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRemoveImage(false)}
+                      className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                    >
+                      Urungkan
+                    </button>
                   </div>
-                  <div className="flex items-center gap-2">
+                ) : (
+                  <div className="mb-3 flex flex-wrap items-center gap-3 bg-black/30 p-3 rounded-xl border border-white/10">
                     <button
                       type="button"
                       onClick={() => setPreviewModalUrl(currentImageUrl)}
-                      className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                      className="cursor-pointer group"
+                      title="Klik untuk memperbesar gambar"
                     >
-                      👁️ Lihat Gambar
+                      <img src={currentImageUrl} alt="Lampiran saat ini" className="h-20 w-20 object-cover rounded-xl border border-white/20 group-hover:opacity-90 transition-opacity shadow-md" />
                     </button>
-                    <a
-                      href={currentImageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-lg text-xs font-medium transition-colors"
-                    >
-                      Tab Baru
-                    </a>
+                    <div className="flex-1 min-w-[160px]">
+                      <p className="text-xs text-indigo-300 font-medium">Foto yang tersimpan saat ini</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Pilih file baru di bawah jika ingin mengganti, atau klik Hapus Gambar.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewModalUrl(currentImageUrl)}
+                        className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        👁️ Lihat Gambar
+                      </button>
+                      <a
+                        href={currentImageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 rounded-lg text-xs font-medium transition-colors"
+                      >
+                        Tab Baru
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setRemoveImage(true)}
+                        className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        🗑️ Hapus Gambar
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )
               ) : (
                 <p className="text-xs text-slate-400 mb-2 italic">Belum ada gambar tersimpan pada jurnal ini.</p>
               )
@@ -207,8 +233,12 @@ export default function DashboardClient({
                 onChange={(e) => {
                   if (previewUrl) URL.revokeObjectURL(previewUrl);
                   const file = e.target.files?.[0];
-                  if (file) setPreviewUrl(URL.createObjectURL(file));
-                  else setPreviewUrl(null);
+                  if (file) {
+                    setPreviewUrl(URL.createObjectURL(file));
+                    setRemoveImage(false);
+                  } else {
+                    setPreviewUrl(null);
+                  }
                 }}
                 className="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-500/20 file:text-indigo-300 hover:file:bg-indigo-500/35 cursor-pointer"
               />
