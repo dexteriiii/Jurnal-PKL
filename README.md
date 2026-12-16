@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Jurnal PKL Digital
 
-## Getting Started
+Aplikasi web pencatatan dan rekapitulasi jurnal kegiatan Praktik Kerja Lapangan (PKL) harian berbasis **Next.js** dan **Supabase**.
 
-First, run the development server:
+🌐 **Live Demo:** [https://jurnal-pkl-nine.vercel.app/](https://jurnal-pkl-nine.vercel.app/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## ✨ Fitur Utama
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Autentikasi Pengguna (Admin-Managed)**
+  - Login aman menggunakan Supabase Auth (tanpa registrasi mandiri; akun dikelola langsung oleh admin).
+- **Dashboard Aktivitas Harian**
+  - Catat jurnal harian lengkap dengan tanggal, status kehadiran (`Hadir`, `Izin`, `Sakit`, `Libur`), uraian kegiatan, dan catatan/kendala.
+  - Upload lampiran foto dengan **pratinjau langsung** sebelum disimpan.
+  - **Edit & Hapus Jurnal** termasuk fitur **Lihat Gambar** (modal pratinjau ukuran penuh), ganti foto, serta **Hapus Gambar** tersimpan (otomatis membersihkan file di Supabase Storage).
+- **Rekap & Cetak Laporan PDF (`/rekap`)**
+  - Filter berdasarkan **rentang waktu tanggal** (*Dari Tanggal* – *Sampai Tanggal* atau preset cepat *Semua Data*, *7 Hari Terakhir*, *Bulan Ini*).
+  - Filter berdasarkan **status kehadiran** (`Semua Status`, `Masuk (Hadir)`, `Sakit`, `Izin`, `Libur`).
+  - Ringkasan statistik kehadiran dan opsi menyertakan lampiran foto.
+  - Cetak langsung atau simpan sebagai **PDF (A4)** melalui dialog cetak browser.
+- **Optimasi Performa**
+  - Optimasi Core Web Vitals (LCP, INP, CLS) dengan `next/image` (AVIF/WebP), `next/font/google`, lazy-loading modal, memoized history list, dan query kolom spesifik.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 🛠️ Tech Stack
 
-To learn more about Next.js, take a look at the following resources:
+- **Framework:** Next.js 16 (App Router, Turbopack)
+- **UI & Styling:** React 19, Tailwind CSS v4
+- **Backend & Database:** Supabase (PostgreSQL, Auth, Storage)
+- **Hosting:** Vercel
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 🚀 Menjalankan Secara Lokal
 
-## Deploy on Vercel
+1. **Clone repository**
+   ```bash
+   git clone https://github.com/dexteriiii/Jurnal-PKL.git
+   cd Jurnal-PKL
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+2. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+3. **Konfigurasi Environment Variables**
+   Buat file `.env.local` di root project:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+   ```
+
+4. **Setup Database & Storage di Supabase**
+   - Pastikan tabel `public.journals` memiliki kolom: `id`, `user_id`, `tanggal` (`date`), `status` (`text`), `kegiatan` (`text`), `catatan` (`text`), `image_url` (`text`).
+   - Buat bucket Storage bernama `journal-images` (centang **Public**) dan tambahkan RLS policy untuk `SELECT` (public) serta `INSERT`, `UPDATE`, `DELETE` (authenticated).
+
+5. **Jalankan server development**
+   ```bash
+   npm run dev
+   ```
+   Buka [http://localhost:3000](http://localhost:3000) di browser.
