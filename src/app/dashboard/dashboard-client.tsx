@@ -1,16 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
+import JournalHistoryList, { type Journal } from "./journal-history-list";
 
-type Journal = {
-  id: string;
-  tanggal: string;
-  kegiatan: string;
-  catatan: string | null;
-  status: string;
-  image_url: string | null;
-};
+const ImagePreviewModal = dynamic(() => import("./image-preview-modal"), {
+  ssr: false,
+});
 
 export default function DashboardClient({
   userEmail,
@@ -32,17 +30,23 @@ export default function DashboardClient({
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const clearSelectedFile = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setPreviewUrl(null);
+  const clearSelectedFile = useCallback(() => {
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-  };
+  }, []);
 
-  const handleEditClick = (j: Journal) => {
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleEditClick = useCallback((j: Journal) => {
     setEditingId(j.id);
     setTanggal(j.tanggal);
     setStatus(j.status);
@@ -52,7 +56,7 @@ export default function DashboardClient({
     setRemoveImage(false);
     clearSelectedFile();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  }, [clearSelectedFile]);
 
   const handleCancelEdit = () => {
     setEditingId(null);
@@ -64,6 +68,10 @@ export default function DashboardClient({
     setRemoveImage(false);
     clearSelectedFile();
   };
+
+  const handlePreviewImage = useCallback((url: string) => {
+    setPreviewModalUrl(url);
+  }, []);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-slate-100 p-4 sm:p-6 md:p-8">
@@ -153,7 +161,14 @@ export default function DashboardClient({
                       className="cursor-pointer group"
                       title="Klik untuk memperbesar gambar"
                     >
-                      <img src={currentImageUrl} alt="Lampiran saat ini" className="h-20 w-20 object-cover rounded-xl border border-white/20 group-hover:opacity-90 transition-opacity shadow-md" />
+                      <Image
+                        src={currentImageUrl}
+                        alt="Lampiran saat ini"
+                        width={80}
+                        height={80}
+                        sizes="80px"
+                        className="h-20 w-20 object-cover rounded-xl border border-white/20 group-hover:opacity-90 transition-opacity shadow-md"
+                      />
                     </button>
                     <div className="flex-1 min-w-[160px]">
                       <p className="text-xs text-indigo-300 font-medium">Foto yang tersimpan saat ini</p>
@@ -198,7 +213,14 @@ export default function DashboardClient({
                   className="cursor-pointer group"
                   title="Klik untuk memperbesar preview"
                 >
-                  <img src={previewUrl} alt="Preview baru" className="h-20 w-20 object-cover rounded-xl border border-indigo-500/50 group-hover:opacity-90 transition-opacity shadow-lg" />
+                  <img
+                    src={previewUrl}
+                    alt="Preview baru"
+                    width={80}
+                    height={80}
+                    decoding="async"
+                    className="h-20 w-20 object-cover rounded-xl border border-indigo-500/50 group-hover:opacity-90 transition-opacity shadow-lg"
+                  />
                 </button>
                 <div className="flex-1 min-w-[160px]">
                   <p className="text-xs text-indigo-300 font-medium">Preview Foto Baru yang Dipilih</p>
@@ -256,94 +278,18 @@ export default function DashboardClient({
           </div>
         )}
 
-        <section className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 shadow-2xl">
-          <h2 className="text-base sm:text-lg font-bold mb-4 flex items-center gap-2 text-indigo-300">
-            <span>📚</span> Riwayat Jurnal
-          </h2>
-          {initialJournals && initialJournals.length > 0 ? (
-            <div className="space-y-4">
-              {initialJournals.map((j) => (
-                <div key={j.id} className="bg-black/30 border border-slate-800 rounded-xl p-4 sm:p-5 hover:border-slate-700 transition-all flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div className="space-y-2 flex-1 w-full">
-                    <div className="flex justify-between items-center">
-                      <span className="font-semibold text-indigo-300 text-xs sm:text-sm">{j.tanggal}</span>
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-bold uppercase ${
-                        j.status === "hadir" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" :
-                        j.status === "izin" ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" :
-                        j.status === "sakit" ? "bg-sky-500/20 text-sky-300 border border-sky-500/30" : "bg-slate-500/20 text-slate-300 border border-slate-500/30"
-                      }`}>
-                        {j.status}
-                      </span>
-                    </div>
-                    <p className="text-slate-200 text-xs sm:text-sm whitespace-pre-wrap">{j.kegiatan}</p>
-                    {j.catatan && <p className="text-slate-400 text-xs italic bg-white/5 p-2 rounded-lg border border-white/5">Catatan: {j.catatan}</p>}
-                    {j.image_url && (
-                      <div className="mt-2">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewModalUrl(j.image_url)}
-                          className="cursor-pointer group"
-                          title="Klik untuk memperbesar gambar"
-                        >
-                          <img src={j.image_url} alt="Lampiran" className="h-20 w-20 sm:h-24 sm:w-24 object-cover rounded-xl border border-white/10 group-hover:opacity-90 transition-opacity" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex sm:flex-col gap-2 w-full sm:w-auto justify-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-800">
-                    <button onClick={() => handleEditClick(j)} className="flex-1 sm:flex-none px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-medium transition-colors cursor-pointer text-center">Edit</button>
-                    <form action="/api/journals/delete" method="POST" onSubmit={(e) => { if (!confirm("Yakin ingin menghapus jurnal ini?")) e.preventDefault(); }} className="flex-1 sm:flex-none">
-                      <input type="hidden" name="id" value={j.id} />
-                      <button type="submit" className="w-full px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-medium transition-colors cursor-pointer text-center">Hapus</button>
-                    </form>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-12 text-slate-500 text-xs sm:text-sm">Belum ada catatan jurnal yang tersimpan. Mulai tulis kegiatan pertamamu di atas!</div>
-          )}
-        </section>
+        <JournalHistoryList
+          journals={initialJournals}
+          onEdit={handleEditClick}
+          onPreviewImage={handlePreviewImage}
+        />
       </div>
 
       {previewModalUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setPreviewModalUrl(null)}
-        >
-          <div
-            className="relative max-w-3xl w-full bg-slate-900 border border-white/15 rounded-2xl p-4 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-200">Pratinjau Gambar Lampiran</span>
-              <div className="flex items-center gap-2">
-                <a
-                  href={previewModalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-medium transition-colors"
-                >
-                  Buka di Tab Baru
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewModalUrl(null)}
-                  className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                >
-                  Tutup
-                </button>
-              </div>
-            </div>
-            <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-black/50 rounded-xl p-2">
-              <img
-                src={previewModalUrl}
-                alt="Pratinjau lampiran"
-                className="max-h-[70vh] w-auto object-contain rounded-lg"
-              />
-            </div>
-          </div>
-        </div>
+        <ImagePreviewModal
+          url={previewModalUrl}
+          onClose={() => setPreviewModalUrl(null)}
+        />
       )}
     </div>
   );

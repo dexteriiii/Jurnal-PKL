@@ -17,7 +17,7 @@ export default async function RekapPage() {
 
   const { data: journals } = await supabase
     .from("journals")
-    .select("*")
+    .select("id, tanggal, kegiatan, catatan, status, image_url")
     .order("tanggal", { ascending: true });
 
   return <RekapClient userEmail={user.email || ""} initialJournals={journals || []} />;

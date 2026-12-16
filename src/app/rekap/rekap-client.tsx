@@ -325,6 +325,9 @@ export default function RekapClient({
                             <img
                               src={j.image_url}
                               alt={`Lampiran ${j.tanggal}`}
+                              width={64}
+                              height={64}
+                              decoding="async"
                               className="h-16 w-16 object-cover mx-auto border border-slate-300"
                             />
                           ) : (

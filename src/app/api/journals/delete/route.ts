@@ -22,5 +22,6 @@ export async function POST(request: Request) {
   }
 
   revalidatePath("/dashboard");
+  revalidatePath("/rekap");
   redirect("/dashboard");
 }

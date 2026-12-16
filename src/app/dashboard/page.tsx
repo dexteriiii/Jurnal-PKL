@@ -20,7 +20,7 @@ export default async function DashboardPage({
 
   const { data: journals } = await supabase
     .from("journals")
-    .select("*")
+    .select("id, tanggal, kegiatan, catatan, status, image_url")
     .order("tanggal", { ascending: false });
 
   return (
