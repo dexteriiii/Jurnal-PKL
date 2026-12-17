@@ -86,7 +86,7 @@ export default function DashboardClient({
           </div>
           <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <Link href="/rekap" className="w-full sm:w-auto text-center bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 border border-indigo-500/40 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all shadow-lg">
-              📄 Rekap & Cetak PDF
+              📝 Rekap & Download Word
             </Link>
             <form action="/auth/signout" method="post" className="w-full sm:w-auto">
               <button type="submit" className="w-full sm:w-auto bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer">Keluar Akun</button>

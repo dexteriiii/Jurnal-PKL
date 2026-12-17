@@ -14,11 +14,11 @@ Aplikasi web pencatatan dan rekapitulasi jurnal kegiatan Praktik Kerja Lapangan 
   - Catat jurnal harian lengkap dengan tanggal, status kehadiran (`Hadir`, `Izin`, `Sakit`, `Libur`), uraian kegiatan, dan catatan/kendala.
   - Upload lampiran foto dengan **pratinjau langsung** sebelum disimpan.
   - **Edit & Hapus Jurnal** termasuk fitur **Lihat Gambar** (modal pratinjau ukuran penuh), ganti foto, serta **Hapus Gambar** tersimpan (otomatis membersihkan file di Supabase Storage).
-- **Rekap & Cetak Laporan PDF (`/rekap`)**
+- **Rekap & Download Word (`/rekap`)**
   - Filter berdasarkan **rentang waktu tanggal** (*Dari Tanggal* – *Sampai Tanggal* atau preset cepat *Semua Data*, *7 Hari Terakhir*, *Bulan Ini*).
   - Filter berdasarkan **status kehadiran** (`Semua Status`, `Masuk (Hadir)`, `Sakit`, `Izin`, `Libur`).
   - Ringkasan statistik kehadiran dan opsi menyertakan lampiran foto.
-  - Cetak langsung atau simpan sebagai **PDF (A4)** melalui dialog cetak browser.
+  - Unduh langsung sebagai file **Microsoft Word (`.doc`)** berukuran A4 yang siap dibuka dan diedit di Microsoft Word maupun Google Docs.
 - **Optimasi Performa**
   - Optimasi Core Web Vitals (LCP, INP, CLS) dengan `next/image` (AVIF/WebP), `next/font/google`, lazy-loading modal, memoized history list, dan query kolom spesifik.
 

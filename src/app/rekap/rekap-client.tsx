@@ -52,6 +52,19 @@ function getTodayIso(): string {
   return new Date().toISOString().split("T")[0];
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatMultilineHtml(text: string): string {
+  return escapeHtml(text).replace(/\r?\n/g, "<br/>");
+}
+
 export default function RekapClient({
   userEmail,
   initialJournals,
@@ -113,8 +126,92 @@ export default function RekapClient({
     );
   }, [filteredJournals]);
 
-  const handlePrint = () => {
-    window.print();
+  const handleDownloadWord = () => {
+    const rowsHtml =
+      filteredJournals.length > 0
+        ? filteredJournals
+            .map(
+              (j, idx) => `
+          <tr>
+            <td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;">${idx + 1}</td>
+            <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${escapeHtml(formatHariTanggalIndo(j.tanggal))}</td>
+            <td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;font-weight:bold;text-transform:uppercase;">${escapeHtml(j.status)}</td>
+            <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${formatMultilineHtml(j.kegiatan)}</td>
+            <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${j.catatan ? formatMultilineHtml(j.catatan) : "-"}</td>
+            ${
+              includeImages
+                ? `<td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;">${
+                    j.image_url
+                      ? `<img src="${escapeHtml(j.image_url)}" width="64" height="64" alt="Lampiran" />`
+                      : "-"
+                  }</td>`
+                : ""
+            }
+          </tr>`
+            )
+            .join("")
+        : `
+          <tr>
+            <td colspan="${includeImages ? 6 : 5}" style="border:1px solid #000;padding:16px;text-align:center;font-style:italic;">
+              Tidak ada data jurnal pada rentang tanggal yang dipilih.
+            </td>
+          </tr>`;
+
+    const wordHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>Rekap Jurnal PKL</title>
+  <style>
+    @page { size: A4 portrait; margin: 1.5cm; }
+    body { font-family: "Times New Roman", Times, serif; font-size: 11pt; color: #000; }
+    table { border-collapse: collapse; width: 100%; }
+  </style>
+</head>
+<body>
+  <div style="border:1px solid #000;padding:8px 12px;margin-bottom:12px;font-size:10.5pt;">
+    <strong>Total Jurnal:</strong> ${stats.total} hari &nbsp;&nbsp;&nbsp;
+    <strong>Hadir:</strong> ${stats.hadir} &nbsp;&nbsp;&nbsp;
+    <strong>Izin:</strong> ${stats.izin} &nbsp;&nbsp;&nbsp;
+    <strong>Sakit:</strong> ${stats.sakit} &nbsp;&nbsp;&nbsp;
+    <strong>Libur:</strong> ${stats.libur}
+  </div>
+
+  <table style="width:100%;border-collapse:collapse;font-size:10.5pt;">
+    <thead>
+      <tr style="background-color:#f1f5f9;">
+        <th style="border:1px solid #000;padding:6px 8px;text-align:center;width:36px;">No</th>
+        <th style="border:1px solid #000;padding:6px 8px;text-align:left;width:130px;">Hari / Tanggal</th>
+        <th style="border:1px solid #000;padding:6px 8px;text-align:center;width:65px;">Status</th>
+        <th style="border:1px solid #000;padding:6px 8px;text-align:left;">Uraian Kegiatan</th>
+        <th style="border:1px solid #000;padding:6px 8px;text-align:left;width:140px;">Catatan / Kendala</th>
+        ${
+          includeImages
+            ? `<th style="border:1px solid #000;padding:6px 8px;text-align:center;width:80px;">Lampiran</th>`
+            : ""
+        }
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob(["\ufeff", wordHtml], {
+      type: "application/msword;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Rekap-Jurnal-PKL-${startDate || "awal"}-sd-${endDate || "akhir"}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -125,10 +222,10 @@ export default function RekapClient({
           <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 shadow-2xl gap-4">
             <div>
               <div className="flex items-center gap-2 text-indigo-400 font-semibold text-xs sm:text-sm mb-1">
-                <span>📄</span> Rekapitulasi & Cetak Laporan PKL
+                <span>📝</span> Rekapitulasi & Export Word
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                Rekap & Cetak Jurnal PKL
+                Rekap & Download Word Jurnal PKL
               </h1>
               <p className="text-slate-400 text-xs sm:text-sm mt-0.5">{userEmail}</p>
             </div>
@@ -141,10 +238,10 @@ export default function RekapClient({
               </Link>
               <button
                 type="button"
-                onClick={handlePrint}
+                onClick={handleDownloadWord}
                 className="flex-1 sm:flex-none bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-500/25 transition-all cursor-pointer"
               >
-                🖨️ Cetak / Simpan PDF
+                📝 Download Word (.doc)
               </button>
             </div>
           </header>
@@ -255,11 +352,10 @@ export default function RekapClient({
                   onChange={(e) => setIncludeImages(e.target.checked)}
                   className="rounded border-slate-600 bg-black/40 text-indigo-500 focus:ring-indigo-500"
                 />
-                Sertakan lampiran foto di tabel PDF
+                Sertakan lampiran foto di tabel Word
               </label>
               <p className="text-xs text-slate-400">
-                💡 Klik <strong className="text-slate-200">Cetak / Simpan PDF</strong> lalu pilih{" "}
-                <strong className="text-slate-200">Save as PDF</strong> (ukuran <strong className="text-slate-200">A4</strong>).
+                💡 Klik <strong className="text-slate-200">Download Word (.doc)</strong> untuk mengunduh laporan yang bisa langsung diedit di Microsoft Word / Google Docs.
               </p>
             </div>
           </section>
