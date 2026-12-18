@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 type Journal = {
@@ -65,6 +65,33 @@ function formatMultilineHtml(text: string): string {
   return escapeHtml(text).replace(/\r?\n/g, "<br/>");
 }
 
+const ACCOUNT_NAMES: Record<string, string[]> = {
+  "zidan@gmail.com": ["-Almay Sonhaji", "-Zidan Pradana Kusuma"],
+  "fajar@gmail.com": ["-Andaryoko W.M", "-Fajar Noval A."],
+};
+
+function getNamesFromEmail(email: string): string[] {
+  if (!email) return ["-"];
+  const normalized = email.trim().toLowerCase();
+  if (ACCOUNT_NAMES[normalized]) {
+    return ACCOUNT_NAMES[normalized];
+  }
+  const localPart = email.split("@")[0] || email;
+  const words = localPart
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return [email];
+  return [
+    words
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(" "),
+  ];
+}
+
+const ASAL_SEKOLAH = "SMKN 5 Surakarta";
+
 export default function RekapClient({
   userEmail,
   initialJournals,
@@ -80,6 +107,29 @@ export default function RekapClient({
   const [endDate, setEndDate] = useState(latestDate);
   const [statusFilter, setStatusFilter] = useState<"all" | "hadir" | "izin" | "sakit" | "libur">("all");
   const [includeImages, setIncludeImages] = useState(false);
+
+  const autoNames = useMemo(() => getNamesFromEmail(userEmail), [userEmail]);
+  const [tempatPkl, setTempatPkl] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("jurnal-pkl-tempat-pkl");
+      if (saved !== null) {
+        setTempatPkl(saved);
+      }
+    } catch {
+      // Abaikan jika localStorage tidak tersedia
+    }
+  }, []);
+
+  const handleTempatPklChange = (val: string) => {
+    setTempatPkl(val);
+    try {
+      localStorage.setItem("jurnal-pkl-tempat-pkl", val);
+    } catch {
+      // Abaikan jika localStorage tidak tersedia
+    }
+  };
 
   const applyPreset = (preset: "all" | "week" | "month") => {
     const today = new Date();
@@ -135,7 +185,7 @@ export default function RekapClient({
           <tr>
             <td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;">${idx + 1}</td>
             <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${escapeHtml(formatHariTanggalIndo(j.tanggal))}</td>
-            <td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;font-weight:bold;text-transform:uppercase;">${escapeHtml(j.status)}</td>
+            <td style="border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:top;">${escapeHtml(j.status.toLowerCase())}</td>
             <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${formatMultilineHtml(j.kegiatan)}</td>
             <td style="border:1px solid #000;padding:6px 8px;vertical-align:top;">${j.catatan ? formatMultilineHtml(j.catatan) : "-"}</td>
             ${
@@ -157,6 +207,16 @@ export default function RekapClient({
             </td>
           </tr>`;
 
+    const displayTempat = tempatPkl.trim() || "-";
+    const firstNamaLine = escapeHtml(autoNames[0] || "-");
+    const restNamaLines =
+      autoNames.length > 1
+        ? autoNames
+            .slice(1)
+            .map((n) => `<br/>${escapeHtml(n)}`)
+            .join("")
+        : "";
+
     const wordHtml = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -171,6 +231,12 @@ export default function RekapClient({
   </style>
 </head>
 <body>
+  <div style="margin-bottom:10px;font-size:11pt;line-height:1.5;">
+    <div><strong>Nama :</strong> ${firstNamaLine}${restNamaLines}</div>
+    <div><strong>Tempat pkl :</strong> ${escapeHtml(displayTempat)}</div>
+    <div><strong>Asal Sekolah :</strong> ${escapeHtml(ASAL_SEKOLAH)}</div>
+  </div>
+
   <div style="border:1px solid #000;padding:8px 12px;margin-bottom:12px;font-size:10.5pt;">
     <strong>Total Jurnal:</strong> ${stats.total} hari &nbsp;&nbsp;&nbsp;
     <strong>Hadir:</strong> ${stats.hadir} &nbsp;&nbsp;&nbsp;
@@ -344,6 +410,19 @@ export default function RekapClient({
               </div>
             </div>
 
+            <div className="pt-1">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                Tempat PKL (Isi Sendiri)
+              </label>
+              <input
+                type="text"
+                value={tempatPkl}
+                onChange={(e) => handleTempatPklChange(e.target.value)}
+                placeholder="Contoh: UPT KOMPUTER UNISRI"
+                className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
+              />
+            </div>
+
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
               <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input
@@ -361,8 +440,26 @@ export default function RekapClient({
           </section>
         </div>
 
-        {/* Area Pratinjau & Cetak PDF (Hanya Ringkasan + Tabel) */}
+        {/* Area Pratinjau & Export Word */}
         <article className="bg-white text-black rounded-2xl p-6 sm:p-8 shadow-2xl print:shadow-none print:rounded-none print:p-0 font-serif">
+          {/* Header Identitas Singkat */}
+          <div className="mb-3 text-xs sm:text-sm leading-relaxed">
+            <div>
+              <strong>Nama :</strong>{" "}
+              {autoNames.map((n, i) => (
+                <span key={n}>
+                  {i > 0 && <br />}
+                  {n}
+                </span>
+              ))}
+            </div>
+            <div>
+              <strong>Tempat pkl :</strong> {tempatPkl.trim() || "-"}
+            </div>
+            <div>
+              <strong>Asal Sekolah :</strong> {ASAL_SEKOLAH}
+            </div>
+          </div>
 
           {/* Ringkasan Kehadiran */}
           <div className="mb-4 text-xs border border-black px-3 py-2 flex flex-wrap gap-x-6 gap-y-1 bg-slate-50 print:bg-transparent">
@@ -406,8 +503,8 @@ export default function RekapClient({
                       <td className="border border-black px-2.5 py-2 align-top">
                         {formatHariTanggalIndo(j.tanggal)}
                       </td>
-                      <td className="border border-black px-2 py-2 text-center align-top uppercase font-semibold">
-                        {j.status}
+                      <td className="border border-black px-2 py-2 text-center align-top">
+                        {j.status.toLowerCase()}
                       </td>
                       <td className="border border-black px-2.5 py-2 align-top whitespace-pre-wrap">
                         {j.kegiatan}
