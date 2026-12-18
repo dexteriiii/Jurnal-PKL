@@ -208,14 +208,10 @@ export default function RekapClient({
           </tr>`;
 
     const displayTempat = tempatPkl.trim() || "-";
-    const firstNamaLine = escapeHtml(autoNames[0] || "-");
-    const restNamaLines =
-      autoNames.length > 1
-        ? autoNames
-            .slice(1)
-            .map((n) => `<br/>${escapeHtml(n)}`)
-            .join("")
-        : "";
+    const namaLinesHtml =
+      autoNames.length > 0
+        ? autoNames.map((n) => escapeHtml(n)).join("<br/>")
+        : "-";
 
     const wordHtml = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -232,7 +228,12 @@ export default function RekapClient({
 </head>
 <body>
   <div style="margin-bottom:10px;font-size:11pt;line-height:1.5;">
-    <div><strong>Nama :</strong> ${firstNamaLine}${restNamaLines}</div>
+    <table style="border-collapse:collapse;width:auto;margin:0;padding:0;font-size:11pt;line-height:1.5;">
+      <tr>
+        <td style="border:none;padding:0 4px 0 0;vertical-align:top;white-space:nowrap;width:1%;"><strong>Nama :</strong></td>
+        <td style="border:none;padding:0;vertical-align:top;">${namaLinesHtml}</td>
+      </tr>
+    </table>
     <div><strong>Tempat pkl :</strong> ${escapeHtml(displayTempat)}</div>
     <div><strong>Asal Sekolah :</strong> ${escapeHtml(ASAL_SEKOLAH)}</div>
   </div>
@@ -444,14 +445,13 @@ export default function RekapClient({
         <article className="bg-white text-black rounded-2xl p-6 sm:p-8 shadow-2xl print:shadow-none print:rounded-none print:p-0 font-serif">
           {/* Header Identitas Singkat */}
           <div className="mb-3 text-xs sm:text-sm leading-relaxed">
-            <div>
-              <strong>Nama :</strong>{" "}
-              {autoNames.map((n, i) => (
-                <span key={n}>
-                  {i > 0 && <br />}
-                  {n}
-                </span>
-              ))}
+            <div className="flex items-start gap-1">
+              <strong className="whitespace-nowrap">Nama :</strong>
+              <div>
+                {autoNames.map((n) => (
+                  <div key={n}>{n}</div>
+                ))}
+              </div>
             </div>
             <div>
               <strong>Tempat pkl :</strong> {tempatPkl.trim() || "-"}
