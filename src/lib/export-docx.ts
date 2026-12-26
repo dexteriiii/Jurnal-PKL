@@ -149,10 +149,23 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
 
   const titleParagraph = new Paragraph({
     alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 40 },
+    children: [
+      new TextRun({
+        text: "LAPORAN REKAPITULASI JURNAL",
+        font: FONT_FAMILY,
+        size: 24, // 12pt
+        bold: true,
+      }),
+    ],
+  });
+
+  const subtitleParagraph = new Paragraph({
+    alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 60 },
     children: [
       new TextRun({
-        text: "LAPORAN REKAPITULASI JURNAL PRAKTIK KERJA LAPANGAN (PKL)",
+        text: "PRAKTIK KERJA LAPANGAN (PKL)",
         font: FONT_FAMILY,
         size: 24, // 12pt
         bold: true,
@@ -256,14 +269,13 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
       })
     );
 
-    const colNameW = 4606;
-    const colStatW = 1050;
-    const colPctW = 1400;
+    const colNameW = 6306;
+    const colStatW = 1300;
 
     summaryBlocks.push(
       new Table({
         width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
-        columnWidths: [colNameW, colStatW, colStatW, colStatW, colStatW, colPctW],
+        columnWidths: [colNameW, colStatW, colStatW, colStatW],
         layout: TableLayoutType.FIXED,
         rows: [
           new TableRow({
@@ -273,13 +285,9 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
               makeHeaderCell("Hadir", colStatW, AlignmentType.CENTER),
               makeHeaderCell("Izin", colStatW, AlignmentType.CENTER),
               makeHeaderCell("Sakit", colStatW, AlignmentType.CENTER),
-              makeHeaderCell("Libur", colStatW, AlignmentType.CENTER),
-              makeHeaderCell("Kehadiran", colPctW, AlignmentType.CENTER),
             ],
           }),
           ...memberStats.map((m) => {
-            const activeWorkDays = m.hadir + m.izin + m.sakit;
-            const pct = activeWorkDays > 0 ? Math.round((m.hadir / activeWorkDays) * 100) : 0;
             return new TableRow({
               children: [
                 new TableCell({
@@ -288,7 +296,7 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
                   margins: { top: 70, bottom: 70, left: 100, right: 100 },
                   children: makeParagraphsFromMultiline(m.name),
                 }),
-                ...[m.hadir, m.izin, m.sakit, m.libur].map(
+                ...[m.hadir, m.izin, m.sakit].map(
                   (val) =>
                     new TableCell({
                       width: { size: colStatW, type: WidthType.DXA },
@@ -297,15 +305,6 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
                       children: makeParagraphsFromMultiline(String(val), { alignment: AlignmentType.CENTER }),
                     })
                 ),
-                new TableCell({
-                  width: { size: colPctW, type: WidthType.DXA },
-                  borders: CELL_BORDERS,
-                  margins: { top: 70, bottom: 70, left: 80, right: 80 },
-                  children: makeParagraphsFromMultiline(`${pct}%`, {
-                    alignment: AlignmentType.CENTER,
-                    bold: true,
-                  }),
-                }),
               ],
             });
           }),
@@ -497,6 +496,7 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
         },
         children: [
           titleParagraph,
+          subtitleParagraph,
           periodParagraph,
           ...identityParagraphs,
           ...summaryBlocks,

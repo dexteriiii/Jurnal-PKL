@@ -149,34 +149,36 @@ export default function RekapClient({
     setEndDate(todayStr);
   };
 
+  const parsedJournals = useMemo(() => {
+    return initialJournals.map((j) => {
+      const parsed = parseJournalCatatan(j.catatan, j.status, memberNames);
+      return {
+        ...j,
+        cleanCatatan: parsed.cleanCatatan,
+        memberStatuses: parsed.memberStatuses,
+        statusLabel: formatMemberStatusSummary(
+          parsed.memberStatuses,
+          memberNames,
+          j.status
+        ),
+      };
+    });
+  }, [initialJournals, memberNames]);
+
   const filteredJournals = useMemo(() => {
-    return initialJournals
-      .map((j) => {
-        const parsed = parseJournalCatatan(j.catatan, j.status, memberNames);
-        return {
-          ...j,
-          cleanCatatan: parsed.cleanCatatan,
-          memberStatuses: parsed.memberStatuses,
-          statusLabel: formatMemberStatusSummary(
-            parsed.memberStatuses,
-            memberNames,
-            j.status
-          ),
-        };
-      })
-      .filter((j) => {
-        if (startDate && j.tanggal < startDate) return false;
-        if (endDate && j.tanggal > endDate) return false;
-        if (statusFilter !== "all") {
-          const matchesPrimary = j.status === statusFilter;
-          const matchesMember = memberNames.some(
-            (name) => j.memberStatuses[name] === statusFilter
-          );
-          if (!matchesPrimary && !matchesMember) return false;
-        }
-        return true;
-      });
-  }, [initialJournals, startDate, endDate, statusFilter, memberNames]);
+    return parsedJournals.filter((j) => {
+      if (startDate && j.tanggal < startDate) return false;
+      if (endDate && j.tanggal > endDate) return false;
+      if (statusFilter !== "all") {
+        const matchesPrimary = j.status === statusFilter;
+        const matchesMember = memberNames.some(
+          (name) => j.memberStatuses[name] === statusFilter
+        );
+        if (!matchesPrimary && !matchesMember) return false;
+      }
+      return true;
+    });
+  }, [parsedJournals, startDate, endDate, statusFilter, memberNames]);
 
   const stats = useMemo(() => {
     return filteredJournals.reduce(
@@ -199,7 +201,10 @@ export default function RekapClient({
         const st = j.memberStatuses[name] ?? "hadir";
         counts[st] += 1;
       }
-      return { name, ...counts };
+      return {
+        name,
+        ...counts,
+      };
     });
   }, [filteredJournals, memberNames]);
 
@@ -428,10 +433,12 @@ export default function RekapClient({
         <article className="bg-white text-black rounded-2xl p-6 sm:p-8 shadow-2xl print:shadow-none print:rounded-none print:p-0 font-serif space-y-4">
           {/* Kop Laporan */}
           <header className="text-center border-b-2 border-black pb-3">
-            <h2 className="text-sm sm:text-base font-bold uppercase tracking-wide">
-              Laporan Rekapitulasi Jurnal Praktik Kerja Lapangan (PKL)
+            <h2 className="text-sm sm:text-base font-bold uppercase tracking-wide leading-snug">
+              Laporan Rekapitulasi Jurnal
+              <br />
+              Praktik Kerja Lapangan (PKL)
             </h2>
-            <p className="text-xs sm:text-sm text-slate-700 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-700 mt-1">
               Periode: {formatTanggalIndo(startDate)} – {formatTanggalIndo(endDate)}
             </p>
           </header>
@@ -480,28 +487,20 @@ export default function RekapClient({
                   <thead>
                     <tr className="bg-slate-100 print:bg-slate-100">
                       <th className="border border-black px-2.5 py-1.5 text-left">Nama Anggota Tim</th>
-                      <th className="border border-black px-2 py-1.5 text-center w-16">Hadir</th>
-                      <th className="border border-black px-2 py-1.5 text-center w-16">Izin</th>
-                      <th className="border border-black px-2 py-1.5 text-center w-16">Sakit</th>
-                      <th className="border border-black px-2 py-1.5 text-center w-16">Libur</th>
-                      <th className="border border-black px-2 py-1.5 text-center w-24">Kehadiran</th>
+                      <th className="border border-black px-2 py-1.5 text-center w-20">Hadir</th>
+                      <th className="border border-black px-2 py-1.5 text-center w-20">Izin</th>
+                      <th className="border border-black px-2 py-1.5 text-center w-20">Sakit</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {memberStats.map((m) => {
-                      const activeWorkDays = m.hadir + m.izin + m.sakit;
-                      const pct = activeWorkDays > 0 ? Math.round((m.hadir / activeWorkDays) * 100) : 0;
-                      return (
-                        <tr key={m.name}>
-                          <td className="border border-black px-2.5 py-1.5 font-medium">{m.name}</td>
-                          <td className="border border-black px-2 py-1.5 text-center">{m.hadir}</td>
-                          <td className="border border-black px-2 py-1.5 text-center">{m.izin}</td>
-                          <td className="border border-black px-2 py-1.5 text-center">{m.sakit}</td>
-                          <td className="border border-black px-2 py-1.5 text-center">{m.libur}</td>
-                          <td className="border border-black px-2 py-1.5 text-center font-bold">{pct}%</td>
-                        </tr>
-                      );
-                    })}
+                    {memberStats.map((m) => (
+                      <tr key={m.name}>
+                        <td className="border border-black px-2.5 py-1.5 font-medium">{m.name}</td>
+                        <td className="border border-black px-2 py-1.5 text-center">{m.hadir}</td>
+                        <td className="border border-black px-2 py-1.5 text-center">{m.izin}</td>
+                        <td className="border border-black px-2 py-1.5 text-center">{m.sakit}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
