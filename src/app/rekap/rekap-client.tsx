@@ -6,8 +6,8 @@ import Link from "next/link";
 import { generateAndDownloadDocx } from "@/lib/export-docx";
 import {
   formatMemberStatusSummary,
-  getCleanMemberNames,
   parseJournalCatatan,
+  useTeamMemberNames,
 } from "@/lib/team-attendance";
 
 type Journal = {
@@ -98,7 +98,7 @@ export default function RekapClient({
   const [includeImages, setIncludeImages] = useState(false);
   const [isExportingDocx, setIsExportingDocx] = useState(false);
 
-  const memberNames = useMemo(() => getCleanMemberNames(userEmail), [userEmail]);
+  const memberNames = useTeamMemberNames(userEmail);
   const tempatPkl = useSyncExternalStore(subscribeToTempatPkl, getTempatPklSnapshot, () => "");
 
   const handleTempatPklChange = (val: string) => {

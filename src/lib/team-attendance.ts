@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 export type AttendanceStatus = "hadir" | "izin" | "sakit" | "libur";
 
 export const ATTENDANCE_STATUSES: AttendanceStatus[] = [
@@ -13,6 +15,92 @@ const ACCOUNT_NAMES: Record<string, string[]> = {
 };
 
 const ABSENSI_TAG_REGEX = /\[Absensi:\s*([^\]]+)\]\s*/i;
+const MEMBER_NAMES_EVENT = "jurnal-pkl-members-change";
+const snapshotCache = new Map<string, { raw: string | null; names: string[] }>();
+
+function getMemberStorageKey(email: string): string {
+  return `jurnal-pkl-member-names:${email.trim().toLowerCase()}`;
+}
+
+function subscribeTeamMemberNames(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(MEMBER_NAMES_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(MEMBER_NAMES_EVENT, callback);
+  };
+}
+
+export function getMemberNamesSnapshot(email: string): string[] {
+  const defaults = getCleanMemberNames(email);
+  if (typeof window === "undefined") {
+    return defaults;
+  }
+  const key = getMemberStorageKey(email);
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(key);
+  } catch {
+    return defaults;
+  }
+
+  const cached = snapshotCache.get(key);
+  if (cached && cached.raw === raw) {
+    return cached.names;
+  }
+
+  let parsedNames = defaults;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length === defaults.length) {
+        parsedNames = parsed.map((item, idx) => {
+          const trimmed = typeof item === "string" ? item.trim() : "";
+          return trimmed || defaults[idx];
+        });
+      }
+    } catch {
+      parsedNames = defaults;
+    }
+  }
+
+  snapshotCache.set(key, { raw, names: parsedNames });
+  return parsedNames;
+}
+
+export function saveTeamMemberNames(email: string, names: string[]): void {
+  if (typeof window === "undefined") return;
+  const key = getMemberStorageKey(email);
+  const defaults = getCleanMemberNames(email);
+  const sanitized = defaults.map((def, idx) => names[idx]?.trim() || def);
+  try {
+    const raw = JSON.stringify(sanitized);
+    localStorage.setItem(key, raw);
+    snapshotCache.set(key, { raw, names: sanitized });
+    window.dispatchEvent(new Event(MEMBER_NAMES_EVENT));
+  } catch {
+    // Abaikan jika localStorage tidak tersedia
+  }
+}
+
+const defaultSnapshotCache = new Map<string, string[]>();
+
+function getDefaultMemberNamesSnapshot(email: string): string[] {
+  const key = email.trim().toLowerCase();
+  const cached = defaultSnapshotCache.get(key);
+  if (cached) return cached;
+  const defaults = getCleanMemberNames(email);
+  defaultSnapshotCache.set(key, defaults);
+  return defaults;
+}
+
+export function useTeamMemberNames(email: string): string[] {
+  return useSyncExternalStore(
+    subscribeTeamMemberNames,
+    () => getMemberNamesSnapshot(email),
+    () => getDefaultMemberNamesSnapshot(email)
+  );
+}
 
 export function getRawNamesFromEmail(email: string): string[] {
   if (!email) return ["-"];
@@ -75,15 +163,31 @@ export function parseJournalCatatan(
   }
 
   const entries = match[1].split("|");
+  const parsedEntries: Array<{ name: string; statusVal: AttendanceStatus }> = [];
   for (const entry of entries) {
     const eqIndex = entry.lastIndexOf("=");
     if (eqIndex === -1) continue;
     const name = entry.slice(0, eqIndex).trim();
     const statusVal = entry.slice(eqIndex + 1).trim().toLowerCase();
     if (name && isAttendanceStatus(statusVal)) {
-      memberStatuses[name] = statusVal;
+      parsedEntries.push({ name, statusVal });
     }
   }
+
+  const matchedIndexes = new Set<number>();
+  parsedEntries.forEach((entry, idx) => {
+    if (entry.name in memberStatuses) {
+      memberStatuses[entry.name] = entry.statusVal;
+      matchedIndexes.add(idx);
+    }
+  });
+
+  // Fallback by index if a team member was renamed after the journal was saved
+  parsedEntries.forEach((entry, idx) => {
+    if (!matchedIndexes.has(idx) && idx < memberNames.length) {
+      memberStatuses[memberNames[idx]] = entry.statusVal;
+    }
+  });
 
   const cleanCatatan = raw.replace(ABSENSI_TAG_REGEX, "").trim();
   const uniqueStatuses = new Set(memberNames.map((n) => memberStatuses[n]));
