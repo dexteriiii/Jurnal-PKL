@@ -6,6 +6,8 @@ import {
   Packer,
   Paragraph,
   ShadingType,
+  Tab,
+  TabStopType,
   Table,
   TableCell,
   TableLayoutType,
@@ -66,13 +68,6 @@ const CELL_BORDERS = {
   bottom: SOLID_BORDER,
   left: SOLID_BORDER,
   right: SOLID_BORDER,
-};
-
-const NO_BORDERS = {
-  top: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  bottom: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-  right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
 };
 
 function makeParagraphsFromMultiline(
@@ -181,120 +176,82 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
     ],
   });
 
-  // Identity box (2 columns)
-  const leftIdParagraphs: Paragraph[] = memberNames.map(
-    (name, idx) =>
-      new Paragraph({
-        spacing: { before: 20, after: 20 },
-        children: [
+  // Identity box using full-width bordered paragraphs + OOXML <w:tab/> (100% compatible with Google Docs & Word)
+  const nameColTabDxa = 1350;
+  const rightColTabDxa = 5400;
+  const totalIdLines = Math.max(memberNames.length, 2);
+  const identityParagraphs: Paragraph[] = Array.from({ length: totalIdLines }, (_, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === totalIdLines - 1;
+    const runs: TextRun[] = [];
+
+    if (idx < memberNames.length) {
+      if (isFirst) {
+        runs.push(
           new TextRun({
-            text: idx === 0 ? "Nama Tim   : " : "                    ",
+            text: "Nama Tim   :",
             font: FONT_FAMILY,
             size: 20,
-            bold: idx === 0,
-          }),
-          new TextRun({
-            text: memberNames.length > 1 ? `${idx + 1}. ${name}` : name,
-            font: FONT_FAMILY,
-            size: 20,
-          }),
-        ],
-      })
-  );
+            bold: true,
+          })
+        );
+      }
+      runs.push(
+        new TextRun({
+          children: [new Tab(), memberNames.length > 1 ? `${idx + 1}. ${memberNames[idx]}` : memberNames[idx]],
+          font: FONT_FAMILY,
+          size: 20,
+        })
+      );
+    } else {
+      // Keep tab count consistent when memberNames.length === 1
+      runs.push(new TextRun({ children: [new Tab()], font: FONT_FAMILY, size: 20 }));
+    }
 
-  const rightIdParagraphs: Paragraph[] = [
-    new Paragraph({
-      spacing: { before: 20, after: 20 },
-      children: [
-        new TextRun({ text: "Tempat PKL  : ", font: FONT_FAMILY, size: 20, bold: true }),
-        new TextRun({ text: tempatPkl.trim() || "-", font: FONT_FAMILY, size: 20 }),
-      ],
-    }),
-    new Paragraph({
-      spacing: { before: 20, after: 20 },
-      children: [
-        new TextRun({ text: "Asal Sekolah : ", font: FONT_FAMILY, size: 20, bold: true }),
-        new TextRun({ text: asalSekolah, font: FONT_FAMILY, size: 20 }),
-      ],
-    }),
-  ];
+    if (idx === 0) {
+      runs.push(
+        new TextRun({ children: [new Tab(), "Tempat PKL  : "], font: FONT_FAMILY, size: 20, bold: true }),
+        new TextRun({ text: tempatPkl.trim() || "-", font: FONT_FAMILY, size: 20 })
+      );
+    } else if (idx === 1) {
+      runs.push(
+        new TextRun({ children: [new Tab(), "Asal Sekolah : "], font: FONT_FAMILY, size: 20, bold: true }),
+        new TextRun({ text: asalSekolah, font: FONT_FAMILY, size: 20 })
+      );
+    }
 
-  const identityTable = new Table({
-    width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
-    layout: TableLayoutType.FIXED,
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: Math.round(CONTENT_WIDTH_DXA * 0.53), type: WidthType.DXA },
-            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
-            borders: {
-              top: SOLID_BORDER,
-              bottom: SOLID_BORDER,
-              left: SOLID_BORDER,
-              right: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-            },
-            margins: { top: 100, bottom: 100, left: 140, right: 80 },
-            children: leftIdParagraphs,
-          }),
-          new TableCell({
-            width: { size: Math.round(CONTENT_WIDTH_DXA * 0.47), type: WidthType.DXA },
-            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
-            borders: {
-              top: SOLID_BORDER,
-              bottom: SOLID_BORDER,
-              left: { style: BorderStyle.NONE, size: 0, color: "FFFFFF" },
-              right: SOLID_BORDER,
-            },
-            margins: { top: 100, bottom: 100, left: 80, right: 140 },
-            children: rightIdParagraphs,
-          }),
-        ],
-      }),
-    ],
+    return new Paragraph({
+      tabStops: [
+        { type: TabStopType.LEFT, position: nameColTabDxa },
+        { type: TabStopType.LEFT, position: rightColTabDxa },
+      ],
+      shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
+      indent: { left: 120, right: 120 },
+      spacing: { before: isFirst ? 80 : 20, after: isLast ? 80 : 20 },
+      border: {
+        top: isFirst ? SOLID_BORDER : undefined,
+        bottom: isLast ? SOLID_BORDER : undefined,
+        left: SOLID_BORDER,
+        right: SOLID_BORDER,
+      },
+      children: runs,
+    });
   });
 
   // Summary section
   const summaryBlocks: Array<Paragraph | Table> = [];
   if (memberStats.length > 1) {
     summaryBlocks.push(
-      new Table({
-        width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
-        layout: TableLayoutType.FIXED,
-        rows: [
-          new TableRow({
-            children: [
-              new TableCell({
-                width: { size: Math.round(CONTENT_WIDTH_DXA * 0.5), type: WidthType.DXA },
-                borders: NO_BORDERS,
-                margins: { top: 140, bottom: 60, left: 0, right: 0 },
-                children: [
-                  new Paragraph({
-                    children: [
-                      new TextRun({ text: "Ringkasan Kehadiran", font: FONT_FAMILY, size: 20, bold: true }),
-                    ],
-                  }),
-                ],
-              }),
-              new TableCell({
-                width: { size: Math.round(CONTENT_WIDTH_DXA * 0.5), type: WidthType.DXA },
-                borders: NO_BORDERS,
-                margins: { top: 140, bottom: 60, left: 0, right: 0 },
-                children: [
-                  new Paragraph({
-                    alignment: AlignmentType.RIGHT,
-                    children: [
-                      new TextRun({ text: "Total Catatan: ", font: FONT_FAMILY, size: 20 }),
-                      new TextRun({ text: `${stats.total} hari`, font: FONT_FAMILY, size: 20, bold: true }),
-                      ...(stats.libur > 0
-                        ? [new TextRun({ text: ` (termasuk ${stats.libur} hari libur)`, font: FONT_FAMILY, size: 20 })]
-                        : []),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          }),
+      new Paragraph({
+        tabStops: [{ type: TabStopType.RIGHT, position: CONTENT_WIDTH_DXA }],
+        spacing: { before: 180, after: 80 },
+        children: [
+          new TextRun({ text: "Ringkasan Kehadiran", font: FONT_FAMILY, size: 20, bold: true }),
+          new TextRun({ children: [new Tab(), "Total Catatan: "], font: FONT_FAMILY, size: 20 }),
+          new TextRun({ text: `${stats.total} hari`, font: FONT_FAMILY, size: 20, bold: true }),
+          ...(stats.libur > 0
+            ? [new TextRun({ text: ` (termasuk ${stats.libur} hari libur)`, font: FONT_FAMILY, size: 20 })]
+            : []),
         ],
       })
     );
@@ -306,6 +263,7 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
     summaryBlocks.push(
       new Table({
         width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+        columnWidths: [colNameW, colStatW, colStatW, colStatW, colStatW, colPctW],
         layout: TableLayoutType.FIXED,
         rows: [
           new TableRow({
@@ -367,6 +325,7 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
       new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }),
       new Table({
         width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+        columnWidths: [boxW, boxW, boxW, boxW, CONTENT_WIDTH_DXA - boxW * 4],
         layout: TableLayoutType.FIXED,
         rows: [
           new TableRow({
@@ -502,6 +461,9 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
 
   const mainTable = new Table({
     width: { size: CONTENT_WIDTH_DXA, type: WidthType.DXA },
+    columnWidths: includeImages
+      ? [colNoW, colDateW, colStatusW, colActivityW, colNoteW, colImageW]
+      : [colNoW, colDateW, colStatusW, colActivityW, colNoteW],
     layout: TableLayoutType.FIXED,
     rows: [
       new TableRow({
@@ -536,7 +498,7 @@ export async function generateAndDownloadDocx(payload: ExportDocxPayload): Promi
         children: [
           titleParagraph,
           periodParagraph,
-          identityTable,
+          ...identityParagraphs,
           ...summaryBlocks,
           new Paragraph({ spacing: { before: 140, after: 0 }, children: [] }),
           mainTable,
