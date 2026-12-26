@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; success?: string }>;
 }) {
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
@@ -28,6 +28,7 @@ export default async function DashboardPage({
       userEmail={user.email || ""}
       initialJournals={journals || []}
       errorMessage={params?.error || null}
+      successCode={params?.success || null}
     />
   );
 }

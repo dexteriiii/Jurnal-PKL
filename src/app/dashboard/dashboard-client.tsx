@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import JournalHistoryList, { type Journal } from "./journal-history-list";
+import {
+  type AttendanceStatus,
+  getCleanMemberNames,
+  isAttendanceStatus,
+  parseJournalCatatan,
+  serializeJournalCatatan,
+} from "@/lib/team-attendance";
 
 const ImagePreviewModal = dynamic(() => import("./image-preview-modal"), {
   ssr: false,
@@ -14,21 +21,67 @@ export default function DashboardClient({
   userEmail,
   initialJournals,
   errorMessage,
+  successCode,
 }: {
   userEmail: string;
   initialJournals: Journal[];
   errorMessage?: string | null;
+  successCode?: string | null;
 }) {
+  const memberNames = useMemo(() => getCleanMemberNames(userEmail), [userEmail]);
+  const buildDefaultMemberStatuses = useCallback(
+    (defaultVal: AttendanceStatus = "hadir") => {
+      const map: Record<string, AttendanceStatus> = {};
+      for (const name of memberNames) {
+        map[name] = defaultVal;
+      }
+      return map;
+    },
+    [memberNames]
+  );
+
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tanggal, setTanggal] = useState(new Date().toISOString().split("T")[0]);
-  const [status, setStatus] = useState("hadir");
+  const [status, setStatus] = useState<AttendanceStatus>("hadir");
+  const [memberStatuses, setMemberStatuses] = useState<Record<string, AttendanceStatus>>(() =>
+    buildDefaultMemberStatuses("hadir")
+  );
   const [kegiatan, setKegiatan] = useState("");
   const [catatan, setCatatan] = useState("");
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [dismissedSuccess, setDismissedSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const todayIso = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const hasTodayEntry = useMemo(
+    () => initialJournals.some((j) => j.tanggal === todayIso),
+    [initialJournals, todayIso]
+  );
+  const hasSelectedDateEntry = useMemo(
+    () => !editingId && initialJournals.some((j) => j.tanggal === tanggal),
+    [editingId, initialJournals, tanggal]
+  );
+  const successText = useMemo(() => {
+    if (dismissedSuccess || !successCode) return null;
+    if (successCode === "saved") return "Jurnal baru berhasil disimpan.";
+    if (successCode === "updated") return "Perubahan jurnal berhasil diperbarui.";
+    if (successCode === "deleted") return "Jurnal berhasil dihapus.";
+    return null;
+  }, [dismissedSuccess, successCode]);
+
+  const serializedPayload = useMemo(
+    () => serializeJournalCatatan(catatan, memberStatuses, memberNames),
+    [catatan, memberStatuses, memberNames]
+  );
+
+  const hasMixedMemberStatus = useMemo(() => {
+    if (memberNames.length <= 1) return false;
+    return new Set(memberNames.map((n) => memberStatuses[n] ?? "hadir")).size > 1;
+  }, [memberNames, memberStatuses]);
 
   const clearSelectedFile = useCallback(() => {
     setPreviewUrl((prev) => {
@@ -47,21 +100,25 @@ export default function DashboardClient({
   }, [previewUrl]);
 
   const handleEditClick = useCallback((j: Journal) => {
+    const parsed = parseJournalCatatan(j.catatan, j.status, memberNames);
+    const nextStatus: AttendanceStatus = isAttendanceStatus(j.status) ? j.status : "hadir";
     setEditingId(j.id);
     setTanggal(j.tanggal);
-    setStatus(j.status);
+    setStatus(nextStatus);
+    setMemberStatuses(parsed.memberStatuses);
     setKegiatan(j.kegiatan);
-    setCatatan(j.catatan || "");
+    setCatatan(parsed.cleanCatatan);
     setCurrentImageUrl(j.image_url);
     setRemoveImage(false);
     clearSelectedFile();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [clearSelectedFile]);
+  }, [clearSelectedFile, memberNames]);
 
   const handleCancelEdit = () => {
     setEditingId(null);
     setTanggal(new Date().toISOString().split("T")[0]);
     setStatus("hadir");
+    setMemberStatuses(buildDefaultMemberStatuses("hadir"));
     setKegiatan("");
     setCatatan("");
     setCurrentImageUrl(null);
@@ -100,6 +157,44 @@ export default function DashboardClient({
           </div>
         )}
 
+        {successText && (
+          <div className="bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 rounded-2xl p-4 text-xs sm:text-sm font-medium shadow-lg flex items-center justify-between gap-3">
+            <span>✅ {successText}</span>
+            <button
+              type="button"
+              onClick={() => setDismissedSuccess(true)}
+              className="text-xs text-emerald-200/80 hover:text-white cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span className="text-xs text-slate-400">Total Jurnal</span>
+            <span className="text-base font-bold text-white">{initialJournals.length} hari</span>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span className="text-xs text-slate-400">Status Hari Ini</span>
+            <span
+              className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                hasTodayEntry
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                  : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+              }`}
+            >
+              {hasTodayEntry ? "Sudah Diisi" : "Belum Diisi"}
+            </span>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span className="text-xs text-slate-400">Anggota Tim</span>
+            <span className="text-xs font-semibold text-indigo-200 truncate max-w-[160px]">
+              {memberNames.length > 1 ? `${memberNames.length} Orang` : memberNames[0]}
+            </span>
+          </div>
+        </div>
+
         <section className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 sm:p-6 shadow-2xl">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-base sm:text-lg font-bold flex items-center gap-2 text-indigo-300">
@@ -108,18 +203,42 @@ export default function DashboardClient({
             {editingId && <button type="button" onClick={handleCancelEdit} className="text-xs text-slate-400 hover:text-white underline cursor-pointer">Batal Edit</button>}
           </div>
 
-          <form action="/api/journals" method="POST" encType="multipart/form-data" className="space-y-4">
+          <form
+            action="/api/journals"
+            method="POST"
+            encType="multipart/form-data"
+            onSubmit={() => setIsSubmitting(true)}
+            className="space-y-4"
+          >
             {editingId && <input type="hidden" name="id" value={editingId} />}
             {editingId && <input type="hidden" name="remove_image" value={removeImage ? "true" : "false"} />}
+            <input type="hidden" name="status" value={serializedPayload.primaryStatus} />
+            <input type="hidden" name="catatan" value={serializedPayload.serializedCatatan} />
+
+            {hasSelectedDateEntry && (
+              <div className="bg-amber-500/15 border border-amber-500/30 text-amber-200 rounded-xl px-3.5 py-2.5 text-xs">
+                ℹ️ Tanggal <strong>{tanggal}</strong> sudah memiliki catatan di riwayat. Anda bisa klik <strong>Edit</strong> di riwayat jika ingin memperbarui entri tersebut.
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Tanggal</label>
-                <input type="date" name="tanggal" value={tanggal} onChange={(e) => setTanggal(e.target.value)} required className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-indigo-500 text-sm" />
+                <input type="date" name="tanggal" value={tanggal} onChange={(e) => setTanggal(e.target.value)} required className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-indigo-500 text-sm cursor-pointer [color-scheme:dark]" />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Status Kehadiran</label>
-                <select name="status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-indigo-500 text-sm">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Status Kehadiran {memberNames.length > 1 ? "(Semua Anggota)" : ""}
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => {
+                    const next = isAttendanceStatus(e.target.value) ? e.target.value : "hadir";
+                    setStatus(next);
+                    setMemberStatuses(buildDefaultMemberStatuses(next));
+                  }}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-indigo-500 text-sm"
+                >
                   <option value="hadir">Hadir</option>
                   <option value="izin">Izin</option>
                   <option value="sakit">Sakit</option>
@@ -128,6 +247,44 @@ export default function DashboardClient({
               </div>
             </div>
 
+            {memberNames.length > 1 && (
+              <div className="bg-black/25 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                    Kehadiran per Anggota Tim
+                  </span>
+                  {hasMixedMemberStatus && (
+                    <span className="text-[11px] text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                      Status anggota berbeda
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {memberNames.map((name) => (
+                    <div
+                      key={name}
+                      className="flex items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-lg px-3 py-2"
+                    >
+                      <span className="text-xs font-medium text-slate-200 truncate">{name}</span>
+                      <select
+                        value={memberStatuses[name] ?? "hadir"}
+                        onChange={(e) => {
+                          const next = isAttendanceStatus(e.target.value) ? e.target.value : "hadir";
+                          setMemberStatuses((prev) => ({ ...prev, [name]: next }));
+                        }}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      >
+                        <option value="hadir">Hadir</option>
+                        <option value="izin">Izin</option>
+                        <option value="sakit">Sakit</option>
+                        <option value="libur">Libur</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Uraian Kegiatan</label>
               <textarea name="kegiatan" rows={3} value={kegiatan} onChange={(e) => setKegiatan(e.target.value)} required placeholder="Ceritakan apa saja yang dikerjakan hari ini..." className="w-full bg-black/40 border border-slate-700 rounded-xl p-4 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"></textarea>
@@ -135,7 +292,7 @@ export default function DashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Catatan / Kendala (Opsional)</label>
-              <input type="text" name="catatan" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Kendala atau catatan tambahan..." className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm" />
+              <input type="text" value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Kendala atau catatan tambahan..." className="w-full bg-black/40 border border-slate-700 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm" />
             </div>
 
             {editingId && (
@@ -213,12 +370,12 @@ export default function DashboardClient({
                   className="cursor-pointer group"
                   title="Klik untuk memperbesar preview"
                 >
-                  <img
+                  <Image
                     src={previewUrl}
                     alt="Preview baru"
                     width={80}
                     height={80}
-                    decoding="async"
+                    unoptimized
                     className="h-20 w-20 object-cover rounded-xl border border-indigo-500/50 group-hover:opacity-90 transition-opacity shadow-lg"
                   />
                 </button>
@@ -266,20 +423,25 @@ export default function DashboardClient({
               />
             </div>
 
-            <button type="submit" className="w-full bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 text-sm cursor-pointer">
-              {editingId ? "Perbarui Jurnal PKL" : "Simpan Jurnal PKL"}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl shadow-lg shadow-indigo-500/25 transition-all duration-200 text-sm cursor-pointer"
+            >
+              {isSubmitting
+                ? editingId
+                  ? "Memperbarui..."
+                  : "Menyimpan..."
+                : editingId
+                  ? "Perbarui Jurnal PKL"
+                  : "Simpan Jurnal PKL"}
             </button>
           </form>
         </section>
 
-        {errorMessage && (
-          <div className="bg-rose-500/20 border border-rose-500/40 text-rose-200 rounded-2xl p-4 text-xs sm:text-sm font-medium shadow-lg">
-            ⚠️ {errorMessage}
-          </div>
-        )}
-
         <JournalHistoryList
           journals={initialJournals}
+          memberNames={memberNames}
           onEdit={handleEditClick}
           onPreviewImage={handlePreviewImage}
         />

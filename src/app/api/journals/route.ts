@@ -1,14 +1,23 @@
 import { createClient } from "@/lib/supabase/server";
+import { isAttendanceStatus } from "@/lib/team-attendance";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
 export async function POST(request: Request) {
   const formData = await request.formData();
-  const id = formData.get("id") as string;
-  const tanggal = formData.get("tanggal") as string;
-  const kegiatan = formData.get("kegiatan") as string;
-  const catatan = formData.get("catatan") as string;
-  const status = formData.get("status") as string;
+  const id = String(formData.get("id") ?? "").trim();
+  const tanggal = String(formData.get("tanggal") ?? "").trim();
+  const kegiatan = String(formData.get("kegiatan") ?? "").trim();
+  const catatan = String(formData.get("catatan") ?? "").trim();
+  const status = String(formData.get("status") ?? "").trim().toLowerCase();
   const removeImage = formData.get("remove_image") === "true";
   const imageFile = formData.get("image") as File | null;
 
@@ -19,8 +28,24 @@ export async function POST(request: Request) {
     redirect("/login");
   }
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+    redirect(`/dashboard?error=${encodeURIComponent("Format tanggal tidak valid.")}`);
+  }
+  if (!isAttendanceStatus(status)) {
+    redirect(`/dashboard?error=${encodeURIComponent("Status kehadiran tidak valid.")}`);
+  }
+  if (!kegiatan) {
+    redirect(`/dashboard?error=${encodeURIComponent("Uraian kegiatan wajib diisi.")}`);
+  }
+
   let imageUrl = null;
   if (imageFile && imageFile.size > 0) {
+    if (imageFile.size > MAX_IMAGE_BYTES) {
+      redirect(`/dashboard?error=${encodeURIComponent("Ukuran foto maksimal 5 MB.")}`);
+    }
+    if (!ALLOWED_IMAGE_TYPES.has(imageFile.type)) {
+      redirect(`/dashboard?error=${encodeURIComponent("Format foto harus JPG, PNG, WebP, atau GIF.")}`);
+    }
     const fileExt = imageFile.name.split(".").pop() || "jpg";
     const fileName = `${user.id}-${Date.now()}.${fileExt}`;
     const arrayBuffer = await imageFile.arrayBuffer();
@@ -103,5 +128,5 @@ export async function POST(request: Request) {
 
   revalidatePath("/dashboard");
   revalidatePath("/rekap");
-  redirect("/dashboard");
+  redirect(`/dashboard?success=${id ? "updated" : "saved"}`);
 }

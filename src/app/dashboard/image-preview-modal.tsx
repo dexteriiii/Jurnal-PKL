@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 export default function ImagePreviewModal({
   url,
   onClose,
@@ -37,11 +39,13 @@ export default function ImagePreviewModal({
           </div>
         </div>
         <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-black/50 rounded-xl p-2">
-          <img
+          <Image
             src={url}
             alt="Pratinjau lampiran"
-            decoding="async"
-            className="max-h-[70vh] w-auto object-contain rounded-lg"
+            width={1200}
+            height={900}
+            unoptimized
+            className="max-h-[70vh] w-auto h-auto object-contain rounded-lg"
           />
         </div>
       </div>
