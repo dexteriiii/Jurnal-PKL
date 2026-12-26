@@ -7,8 +7,8 @@ import { generateAndDownloadDocx } from "@/lib/export-docx";
 import {
   formatMemberStatusSummary,
   parseJournalCatatan,
-  useTeamMemberNames,
 } from "@/lib/team-attendance";
+import { useTeamMemberNames } from "@/lib/use-team-members";
 
 type Journal = {
   id: string;

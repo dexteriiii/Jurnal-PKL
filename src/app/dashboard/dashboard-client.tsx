@@ -9,10 +9,9 @@ import {
   type AttendanceStatus,
   isAttendanceStatus,
   parseJournalCatatan,
-  saveTeamMemberNames,
   serializeJournalCatatan,
-  useTeamMemberNames,
 } from "@/lib/team-attendance";
+import { saveTeamMemberNames, useTeamMemberNames } from "@/lib/use-team-members";
 
 const ImagePreviewModal = dynamic(() => import("./image-preview-modal"), {
   ssr: false,
